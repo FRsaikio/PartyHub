@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;display:flex;gap:8px"><pre id="log" style="position:fixed;bottom:0;color:#0f0;background:#000"></pre>
+<script>
+const log = m => { document.getElementById("log").textContent += m + String.fromCharCode(10); console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: false, roomStatus: "lobby", selectedGameId: "most-likely", selectedGame: "Qui est le plus susceptible ?",
+  players: [{ name: "Alex", host: new URLSearchParams(location.search).get("guest") ? false : true, profileId: "pAlex", lastSeen: Date.now() }, { name: "Sam", host: !!new URLSearchParams(location.search).get("guest"), lastSeen: Date.now() }], activity: []
+} }, listeners: [] };
+(async () => {
+  localStorage.setItem("partyhubProfileId", "pAlex");
+  localStorage.setItem("partyhubReturnLobby", "true");
+  localStorage.setItem("partyhubGameData", JSON.stringify({ roomCode: "TEST", currentPlayer: "Alex", isHost: true, players: [] }));
+  for (const w of [Number(new URLSearchParams(location.search).get("w") || 390)]) {
+    const f = document.createElement("iframe");
+    f.style.cssText = `width:${w}px;height:2400px;border:0`;
+    document.body.appendChild(f);
+    await new Promise(r => { f.onload = r; f.src = "/index.html"; });
+    f.contentWindow.addEventListener("error", e => log("ERREUR JS : " + e.message));
+    await wait(2000);
+    const d = f.contentDocument;
+    const card = d.querySelector('[data-game="blind-test"]');
+    const r = card.getBoundingClientRect();
+    const top = d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    log(w + "px : carte " + JSON.stringify([r.left, r.top, r.width, r.height].map(Math.round)) + " élément au centre : " + (top?.outerHTML || "").slice(0, 120));
+    card.click(); await wait(500);
+    log("  après clic : room=" + window.__fakeStore.docs["rooms/TEST"].selectedGameId + " · selected=" + card.classList.contains("selected") + " · erreur=" + (d.querySelector(".error, #errorBox, [id*=rror]")?.textContent || ""));
+    window.__fakeStore.docs["rooms/TEST"].selectedGameId = "most-likely";
+  }
+  log("FIN");
+})();
+</script></body></html>

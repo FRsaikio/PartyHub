@@ -1,0 +1,137 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script>
+const q = new URLSearchParams(location.search);
+const stop = q.get("stop") || "end";
+const withTv = q.get("tv") === "1";
+const W = Number(q.get("w") || 390);
+const log = m => { document.getElementById("log").textContent += m + "\n"; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa", "Max"];
+const avatars = ["🦊", "🐼", "🐙", "🐯"];
+const players = names.map((n, i) => ({ name: n, host: i === 0, avatar: avatars[i] }));
+players.push({ name: "Bot", fake: true, avatar: "🤖" });
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", activeGame: { id: "survivor", label: "Survivor", startedAt: 111 }, players, activity: []
+} }, listeners: [] };
+
+const F = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, currentProfileId: "id" + name, isHost: i === 0, players, selectedPartyMode: "Party", drinkLevel: "normal", alcoholMode: true };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  const f = document.createElement("iframe");
+  f.style.cssText = `width:${i === 0 ? W : 390}px;height:${q.get("h") || 1500}px;border:0;background:#08061a`;
+  document.body.appendChild(f);
+  f.src = "/games/survivor/survivor.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  f.contentWindow.addEventListener("unhandledrejection", e => log(`PROMESSE (${name}) : ${e.reason?.message || e.reason}`));
+  await wait(500);
+  F[name] = f.contentDocument;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].survivor;
+const btn = (d, text, root = "#svHost") => [...d.querySelectorAll(`${root} button`)].find(b => b.textContent.includes(text) && !b.disabled);
+const press = el => { el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true })); };
+const brief = () => { const s = S(); return `${s.phase} manche ${s.round} | ` + s.tribe.map(p => `${p.name}${p.dead ? "💀" : "🔥" + p.lives}${p.immune ? "🗿" : ""}${p.advantages.length ? "🎒" + p.advantages.join("+") : ""}`).join(" "); };
+
+async function playChallenge() {
+  const c = S().challenge;
+  log(`épreuve : ${c.kind} ${c.kind === "physical" ? "« " + c.text + " »" : ""}`);
+  if (c.kind === "physical") {
+    const host = F.Alex;
+    [...host.querySelectorAll(".sv-judge-row")][0].querySelectorAll(".sv-chip")[1].click(); // Sam gagne
+    await wait(100);
+    [...[...host.querySelectorAll(".sv-judge-row")][1].querySelectorAll(".sv-chip")].pop().click(); // le dernier boit
+    await wait(100);
+    btn(host, "Valider le défi").click();
+  } else if (c.kind === "reflex") {
+    for (const n of names) {
+      const pad = F[n].querySelector(".sv-pad");
+      press(pad);
+    }
+    await wait(4500);
+    for (const [k, n] of names.entries()) { await wait(40 * (k + 1)); press(F[n].querySelector(".sv-pad")); }
+  } else if (c.kind === "tap") {
+    for (const n of names) press(F[n].querySelector(".sv-pad"));
+    await wait(2300);
+    for (let t = 0; t < 12; t++) for (const [k, n] of names.entries()) if (t <= 4 + k * 2) press(F[n].querySelector(".sv-pad"));
+    await wait(5400);
+  } else {
+    await wait(300);
+    if (stop === "challenge") return;
+    btn(F.Alex, "Clore l'épreuve").click();
+  }
+  await wait(600);
+}
+
+async function council(target) {
+  for (const n of names) {
+    const d = F[n];
+    const me = S().tribe.find(p => p.name === n);
+    if (!me || me.dead) continue;
+    const opts = [...d.querySelectorAll(".sv-vote")];
+    if (!opts.length) continue;
+    const pickBtn = opts.find(o => o.dataset.name === target) || opts[0];
+    pickBtn.click(); await wait(80);
+    btn(d, "Confirmer", ".sv-confirm").click(); await wait(250);
+  }
+}
+
+(async () => {
+  for (const [i, n] of names.entries()) await open(n, i);
+  if (withTv) {
+    const tv = document.createElement("iframe");
+    tv.style.cssText = "width:1280px;height:760px;border:0";
+    tv.src = "/games/survivor/survivor.html?room=TEST&tv=1&spectator=1&embed=1";
+    document.body.prepend(tv);
+  }
+  await wait(500);
+  log("partie créée : " + brief() + ` (session ${S().session}, v${S().v})`);
+  if (q.get("lives")) S().tribe.forEach(p => { p.lives = Number(q.get("lives")); });
+  if (stop === "intro") return log("FIN");
+  btn(F.Alex, "Lancer la 1re épreuve").click(); await wait(500);
+  log("après lancement : " + brief());
+  if (stop === "challenge") { await playChallenge(); return log("FIN"); }
+
+  let guard = 0;
+  while (S().phase !== "end" && guard++ < 30) {
+    if (S().phase === "challenge") await playChallenge();
+    if (S().phase === "challenge") { btn(F.Alex, "Clore l'épreuve")?.click(); await wait(500); }
+    if (S().phase === "challengeResult") {
+      const c = S().challenge;
+      log(`  résultat : gagnant ${c.winner} · perdant ${c.loser} (${c.punishment})`);
+      if (stop === "challengeResult") return log("FIN");
+      btn(F.Alex, "Ouvrir le conseil").click(); await wait(500);
+    }
+    if (S().phase === "council") {
+      const alive = S().tribe.filter(p => !p.dead && !p.immune).map(p => p.name);
+      const target = alive.includes("Max") ? "Max" : alive.includes("Léa") ? "Léa" : alive[alive.length - 1];
+      if (stop === "council") { await council(target).then(() => {}); return log("FIN"); }
+      await council(target);
+      await wait(300);
+      if (S().phase === "council") { btn(F.Alex, "Clore les votes").click(); await wait(400); }
+      const r = S().reveal;
+      log(`  conseil : ${r.items.map(i => `${i.voter}→${i.target}${i.void ? "(" + i.void + ")" : ""}`).join(", ")} ⇒ ${r.loser} -${r.lifeLoss}${r.eliminated ? " ÉLIMINÉ" : ""}`);
+      await wait(1400 + r.items.length * 2200 + 1200);
+      if (stop === "reveal") return log("FIN");
+      btn(F.Alex, S().tribe.filter(p => !p.dead).length <= 2 ? "finale" : "Manche suivante").click(); await wait(500);
+      log(brief());
+    }
+    if (S().phase === "final") {
+      log("finale : " + S().final.finalists.join(" vs "));
+      if (stop === "final") return log("FIN");
+      for (const n of names) {
+        const me = S().tribe.find(p => p.name === n);
+        if (!me.dead) continue;
+        const v = [...F[n].querySelectorAll(".sv-vote")][0];
+        v?.click(); await wait(300);
+      }
+      await wait(5000);
+      log("fin : gagnant " + S().result.winner + " · jury " + S().result.items.map(i => i.juror + "→" + i.finalist).join(", "));
+    }
+  }
+  log("écran de fin (Alex) : " + F.Alex.querySelector(".sv-end")?.innerText.replace(/\n+/g, " / "));
+  log("FIN");
+})().catch(e => log("ÉCHEC : " + e.message + "\n" + e.stack));
+</script></body></html>

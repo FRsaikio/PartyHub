@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;display:flex;gap:6px"><pre id="log" style="width:300px;white-space:pre-wrap;font:11px monospace"></pre>
+<script>
+const log = m => { document.getElementById("log").textContent += m + "\n"; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const old = Date.now() - 10 * 60000;
+window.__fakeStore = { docs: { "rooms/ABCD": { roomCode: "ABCD", gameStarted: false, roomStatus: "lobby", players: [
+  { name: "Alex", host: true, profileId: "pAlex", lastSeen: old, online: true },
+  { name: "Sam", profileId: "pSam", lastSeen: Date.now(), online: true }
+], activity: ["👑 Alex a créé la room ABCD"] } }, listeners: [] };
+// Sam reste « en ligne » pendant le test
+let samOnline = true;
+setInterval(() => { if (samOnline) window.__fakeStore.docs["rooms/ABCD"].players[1].lastSeen = Date.now(); }, 10000);
+async function lobby(profileId, saved) {
+  localStorage.clear();
+  localStorage.setItem("partyhubProfileId", profileId);
+  if (saved) localStorage.setItem("partyhubGameData", JSON.stringify(saved));
+  const f = document.createElement("iframe"); f.style.cssText = "width:420px;height:900px;border:0";
+  document.body.appendChild(f);
+  await new Promise(r => { f.onload = r; f.src = "/index.html"; });
+  f.contentWindow.addEventListener("error", e => log("ERREUR JS : " + e.message));
+  await wait(1500);
+  return f.contentDocument;
+}
+const room = () => window.__fakeStore.docs["rooms/ABCD"];
+(async () => {
+  // 1. Alex a rechargé la page : bouton « Revenir »
+  const A = await lobby("pAlex", { roomCode: "ABCD", currentPlayer: "Alex" });
+  const btn = A.getElementById("resumeRoomBtn");
+  log("1. bouton : " + (btn ? btn.textContent : "ABSENT"));
+  btn?.click(); await wait(1500);
+  log("   lobby ouvert : " + A.getElementById("lobby")?.classList.contains("active") + " | code " + A.getElementById("roomCodeDisplay")?.textContent);
+  log("   joueurs : " + room().players.map(p => `${p.name}${p.host ? "👑" : ""}`).join(", ") + " (" + room().players.length + ")");
+  log("   activité : " + room().activity[0]);
+  log("   démarrer autorisé (hôte) : " + !A.getElementById("startGameBtn").disabled);
+  // 2. Un autre téléphone essaie de prendre le pseudo de Sam (en ligne) → refusé
+  const B = await lobby("pIntrus", null);
+  B.getElementById("pseudo").value = "Sam";
+  B.getElementById("roomCodeInput").value = "ABCD";
+  B.getElementById("joinRoomBtn").click(); await wait(1200);
+  log("2. intrus « Sam » : " + B.getElementById("errorMsg").textContent);
+  // 3. Le même Sam sur un autre téléphone alors que son ancien est éteint → autorisé
+  samOnline = false; room().players[1].lastSeen = Date.now() - 5 * 60000;
+  const C = await lobby("pSam2", null);
+  C.getElementById("pseudo").value = "Sam";
+  C.getElementById("roomCodeInput").value = "ABCD";
+  C.getElementById("joinRoomBtn").click(); await wait(1500);
+  log("3. Sam sur un nouveau téléphone : lobby=" + C.getElementById("lobby")?.classList.contains("active") + " erreur=«" + C.getElementById("errorMsg").textContent + "» | joueurs " + room().players.length + " | activité : " + room().activity[0]);
+  log("FIN");
+})();
+</script></body></html>

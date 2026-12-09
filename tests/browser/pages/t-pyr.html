@@ -1,0 +1,74 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const NL = String.fromCharCode(10);
+const log = m => { document.getElementById("log").textContent += m + NL; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa"];
+const players = [...names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙"][i] })), { name: "Bot", fake: true }];
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", gameDuration: "medium", drinkLevel: "normal", alcoholMode: true, activeGame: { id: "pyramide", label: "La Pyramide", startedAt: 999 }, players, activity: []
+} }, listeners: [] };
+const F = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, currentProfileId: "id" + name, isHost: i === 0, players, drinkLevel: "normal", alcoholMode: true };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  const f = document.createElement("iframe");
+  f.style.cssText = `width:390px;height:1500px;border:0;background:#08061a`;
+  document.body.appendChild(f);
+  f.src = "/games/pyramide/index.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.confirm = () => true;
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  await wait(500);
+  F[name] = f.contentDocument;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].pyramid;
+const btn = (d, text) => [...d.querySelectorAll("button")].find(b => b.textContent.includes(text) && !b.disabled);
+const txt = el => el.innerText.split(NL).filter(Boolean).join(" / ");
+let tv = null;
+try {
+  for (const [i, n] of names.entries()) await open(n, i);
+  if (q.get("tv")) { const t = document.createElement("iframe"); t.style.cssText = "width:1280px;height:800px;border:0"; t.src = "/games/pyramide/index.html?room=TEST&tv=1&spectator=1&embed=1"; document.body.prepend(t); await new Promise(r => { t.onload = r; }); await wait(500); tv = t.contentDocument; }
+  log("intro Sam : " + txt(F.Sam.getElementById("pcStage")));
+  [...F.Alex.querySelectorAll(".pc-rows-pick button")].find(b => b.textContent === "4").click(); await wait(300);
+  btn(F.Alex, "Distribuer").click(); await wait(400);
+  log("memo Sam : " + txt(F.Sam.getElementById("pcStage")) + " · main réelle " + S().hands.Sam.join(","));
+  if (tv) log("TV memo : " + txt(tv.getElementById("pcStage")));
+  btn(F.Sam, "mémorisé").click(); await wait(300);
+  log("Sam après prêt : cartes visibles = " + F.Sam.querySelectorAll("#pcStage .pc-card:not(.down)").length);
+  btn(F.Alex, "Lancer la pyramide").click(); await wait(300);
+  btn(F.Alex, "Retourner la carte suivante").click(); await wait(400);
+  log("carte 1 chez Léa : " + txt(F["Léa"].getElementById("pcStage")).slice(0, 160));
+  // Sam donne à Léa, Léa crie menteur, Sam montre sa 1re carte
+  [...F.Sam.querySelectorAll(".pc-target")].find(b => b.textContent.includes("Léa")).click(); await wait(400);
+  log("Léa reçoit : " + txt(F["Léa"].querySelector(".pc-alert")));
+  btn(F["Léa"], "MENTEUR").click(); await wait(400);
+  log("Sam accusé : " + txt(F.Sam.querySelector(".pc-alert")));
+  const before = S().hands.Sam[0];
+  F.Sam.querySelectorAll(".pc-alert .pc-card")[0].click(); await wait(400);
+  const a = S().attacks[0];
+  log(`résultat : ${a.status} (montré ${a.shown}, valeur demandée ${a.rank}) perdant ${a.loser} · carte remplacée ${before} → ${S().hands.Sam[0]}`);
+  log("Sam voit sa nouvelle carte : " + F.Sam.querySelectorAll(".pc-card.fresh").length);
+  // Alex donne à Sam, Sam boit
+  [...F.Alex.querySelectorAll(".pc-target")].find(b => b.textContent.includes("Sam")).click(); await wait(400);
+  btn(F.Sam, "Je bois").click(); await wait(400);
+  log("dons carte 1 (Alex) : " + txt(F.Alex.querySelector(".pc-attacks")));
+  if (tv) log("TV : " + txt(tv.getElementById("pcStage")).slice(0, 300) + " · cartes de main visibles sur la TV : " + tv.querySelectorAll(".pc-hand .pc-card:not(.down)").length);
+  if (q.get("stop") === "play") { log("FIN"); throw "stop"; }
+  // Léa donne à Alex et personne ne répond, puis on retourne tout
+  btn(F.Alex, "Retourner la carte suivante").click(); await wait(300);
+  [...F["Léa"].querySelectorAll(".pc-target")].find(b => b.textContent.includes("Alex")).click(); await wait(300);
+  for (let k = 0; k < 12 && S().phase === "play"; k++) { (btn(F.Alex, "Retourner la carte suivante") || btn(F.Alex, "récitation")).click(); await wait(300); }
+  log("phase " + S().phase + " · don sans réponse : " + S().attacks[2].status + " · bu " + JSON.stringify(S().drinks));
+  // Récitation : Alex juste, Sam tout faux, Léa ne répond pas
+  const fillRecall = async (d, ranks) => { d.querySelectorAll(".pc-select").forEach((sel, i) => { sel.value = ranks[i]; sel.dispatchEvent(new Event("change")); }); btn(d, "Valider").click(); await wait(300); };
+  await fillRecall(F.Alex, S().hands.Alex.map(c => c.slice(0, -1)));
+  await fillRecall(F.Sam, S().hands.Sam.map(c => (c.slice(0, -1) === "A" ? "2" : "A")));
+  btn(F.Alex, "Terminer la récitation").click(); await wait(500);
+  log("fin Léa : " + txt(F["Léa"].getElementById("pcStage")));
+  log("FIN");
+} catch (e) { if (e !== "stop") log("ÉCHEC : " + (e.message || e) + " " + (e.stack || "")); }
+</script></body></html>

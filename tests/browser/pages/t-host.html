@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><pre id="log"></pre>
+<script>
+const t0 = Date.now();
+const log = m => { document.getElementById("log").textContent += `[${Math.round((Date.now() - t0) / 1000)}s] ${m}\n`; };
+window.__hostLog = log;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+window.__fakeStore = { docs: { "rooms/TEST": { roomCode: "TEST", players: [
+  { name: "Alex", host: true }, { name: "Bot", fake: true }, { name: "Sam" }, { name: "Léa" }
+], activity: [] } }, listeners: [] };
+const frames = {};
+const open = name => { const f = document.createElement("iframe"); f.src = `/__t-host-frame.html?name=${encodeURIComponent(name)}`; document.body.appendChild(f); frames[name] = f; };
+const kill = name => { frames[name].remove(); log(`💀 ${name} disparaît`); };
+const host = () => window.__fakeStore.docs["rooms/TEST"].players.find(p => p.host)?.name;
+(async () => {
+  ["Alex", "Sam", "Léa"].forEach(open);
+  await wait(60000);
+  log(`après 60 s avec Alex présent : hôte = ${host()}`);
+  await wait(60000);
+  log(`après 120 s avec Alex présent : hôte = ${host()} (attendu Alex)`);
+  kill("Alex");
+  await wait(80000);
+  log(`80 s après la disparition : hôte = ${host()} (attendu Alex, délai 90 s)`);
+  await wait(20000);
+  log(`100 s après : hôte = ${host()} (attendu Sam)`);
+  kill("Sam");
+  await wait(105000);
+  log(`105 s après la disparition de Sam : hôte = ${host()} (attendu Sam : Léa attend 90 s + 10 s… ici rang 0 car Sam exclu)`);
+  await wait(10000);
+  log(`115 s : hôte = ${host()} (attendu Léa)`);
+  log("activité : " + window.__fakeStore.docs["rooms/TEST"].activity.join(" | "));
+  log("FIN");
+})();
+</script></body></html>

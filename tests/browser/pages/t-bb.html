@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const stop = q.get("stop") || "end";
+const log = m => { document.getElementById("log").textContent += m + "\n"; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa", "Max"];
+const players = names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙", "🐯"][i] }));
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", activeGame: { id: "bomb", label: "Bomb Timer", startedAt: 333 }, players, activity: []
+} }, listeners: [] };
+const F = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, currentProfileId: "id" + name, isHost: i === 0, players, selectedPartyMode: "Party", drinkLevel: "normal", alcoholMode: true };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  const f = document.createElement("iframe");
+  f.style.cssText = `width:${q.get("w") && i === 0 ? q.get("w") : 390}px;height:1300px;border:0;background:#08061a`;
+  document.body.appendChild(f);
+  f.src = "/games/bomb-timer/bomb-timer.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  f.contentWindow.addEventListener("unhandledrejection", e => log(`PROMESSE (${name}) : ${e.reason?.message || e.reason}`));
+  await wait(500);
+  F[name] = f.contentDocument;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].bomb;
+const btn = (d, text, root = "body") => [...d.querySelectorAll(`${root} button`)].find(b => b.textContent.includes(text) && !b.disabled);
+const brief = () => { const s = S(); return `${s.phase} bombe ${s.round} [${s.mode}] chez ${s.holder} mèche ${s.fuse} main ${s.handId} | ` + s.players.map(p => `${p.name}${p.out ? "👻" : "❤️" + p.lives}`).join(" "); };
+
+try {
+  for (const [i, n] of names.entries()) await open(n, i);
+  if (q.get("tv")) {
+    const tv = document.createElement("iframe");
+    tv.style.cssText = "width:1280px;height:720px;border:0";
+    tv.src = "/games/bomb-timer/bomb-timer.html?room=TEST&tv=1&spectator=1&embed=1";
+    document.body.prepend(tv);
+  }
+  await wait(400);
+  log("créée : " + brief());
+  btn(F.Alex, "Lancer la bombe").click(); await wait(500);
+  log("lancée : " + brief() + " | « " + S().prompt.text + " »");
+  if (stop === "live") { await wait(1500); log("FIN"); throw "stop"; }
+  // 3 passes
+  for (let k = 0; k < 3; k++) {
+    const h = S().holder;
+    btn(F[h], "je passe").click(); await wait(400);
+    log(`${h} passe → ${brief()}`);
+  }
+  // contestation de la dernière réponse par la majorité
+  const lp = S().lastPass;
+  const contesters = names.filter(n => n !== lp.from);
+  for (const n of contesters.slice(0, 2)) { btn(F[n], "Contester")?.click(); await wait(300); }
+  log(`contestation de ${lp.from} → ${brief()}`);
+  // pouvoir
+  const h2 = S().holder;
+  btn(F[h2], "Pouvoir surprise").click(); await wait(400);
+  log(`pouvoir de ${h2} : ${S().powers[h2]} → ${brief()}`);
+  // on laisse exploser
+  const t0 = performance.now();
+  while (S().phase === "live" && performance.now() - t0 < 60000) await wait(500);
+  log("explosion : " + brief() + " | " + JSON.stringify(S().boom));
+  if (stop === "boom") { log("FIN"); throw "stop"; }
+  // passage en Syllabes
+  btn(F.Alex, "Syllabes").click(); await wait(400);
+  btn(F[S().boom.name] , "Nouvelle bombe")?.click() || btn(F.Alex, "Nouvelle bombe").click();
+  await wait(2500);
+  log("syllabes : " + brief() + " | syllabe " + S().prompt.syllable);
+  const { WORDS } = await import("/games/bomb-timer/js/words.js");
+  const syl = S().prompt.syllable.toLowerCase();
+  const word = WORDS.split(/\s+/).find(w => w.length >= 5 && w.includes(syl) && /^[a-z]+$/.test(w));
+  const holder = S().holder;
+  const input = F[holder].querySelector(".bb-word");
+  input.value = "zzqx"; input.dispatchEvent(new Event("input"));
+  btn(F[holder], "Valider").click(); await wait(400);
+  log(`mot bidon refusé ? ${S().holder === holder} · toast « ${F[holder].querySelector(".bb-toast")?.textContent} »`);
+  const input2 = F[holder].querySelector(".bb-word");
+  input2.value = word; input2.dispatchEvent(new Event("input"));
+  btn(F[holder], "Valider").click(); await wait(500);
+  log(`mot « ${word} » → ${brief()} · mots ${S().usedWords}`);
+  log("FIN");
+} catch (e) { if (e !== "stop") log("ÉCHEC : " + (e.message || e)); }
+</script></body></html>

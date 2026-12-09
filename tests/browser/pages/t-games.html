@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><pre id="log"></pre>
+<script>
+const log = m => { document.getElementById("log").textContent += m + "\n"; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const players = [{ name: "Alex", host: true, avatar: "🦊" }, { name: "Sam", avatar: "🐼" }];
+const games = ["bomb-timer/bomb-timer.html", "chaos-kings/chaos-kings.html", "mission-traitre/mission-traitre.html", "most-likely/most-likely.html",
+  "never-have-i-ever/never-have-i-ever.html", "roulette/roulette.html", "survivor/survivor.html", "truth-or-drink/truth-or-drink.html", "casino-night/index.html", "casino-night/poker/index.html"];
+(async () => {
+  for (const g of games) {
+    window.__fakeStore = { docs: { "rooms/TEST": { roomCode: "TEST", gameStarted: true, roomStatus: "in-game", players, activity: [], activeGame: { id: g } } }, listeners: [] };
+    const data = { roomCode: "TEST", currentPlayer: "Alex", currentProfileId: "pAlex", isHost: true, players, selectedPartyMode: "Party", alcoholMode: true, drinkLevel: "normal" };
+    localStorage.setItem("partyhubGameData", JSON.stringify(data));
+    sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+    const f = document.createElement("iframe"); f.style.cssText = "width:400px;height:300px";
+    const errs = [];
+    document.body.appendChild(f);
+    f.addEventListener("load", () => {
+      f.contentWindow.addEventListener("error", e => errs.push(e.message));
+      f.contentWindow.addEventListener("unhandledrejection", e => errs.push("promesse: " + (e.reason?.message || e.reason)));
+      f.contentWindow.alert = m => errs.push("alert: " + m);
+    });
+    f.src = "/games/" + g + "?room=TEST";
+    await wait(2500);
+    const seen = window.__fakeStore.docs["rooms/TEST"].hostSeen;
+    log(`${g} : ${errs.length ? "❌ " + errs.join(" / ") : "✅ sans erreur"} | signal hôte ${seen ? "envoyé (" + seen.name + ")" : "ABSENT"}`);
+    f.remove();
+  }
+  log("FIN");
+})();
+</script></body></html>

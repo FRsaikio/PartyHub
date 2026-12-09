@@ -8,7 +8,12 @@ PartyHub is a French-language multiplayer party-game site: phones act as control
 
 ## Running
 
-There is no build step, package manager, linter, or test suite. Serve the repo root with any static server (ES modules don't load over `file://`), e.g. `npx serve .` or `python -m http.server`, then open `index.html`. Testing multiplayer means opening several tabs/devices against the same room code — they all hit the live Firebase project configured in [firebase.js](firebase.js).
+There is no build step, package manager or linter. Serve the repo root with any static server (ES modules don't load over `file://`), e.g. `npx serve .` or `python -m http.server`, then open `index.html`. Opening several tabs/devices against the same room code hits the live Firebase project configured in [firebase.js](firebase.js) — don't do that for testing; use the test suite below, which never touches the real database.
+
+**Tests** ([tests/README.md](tests/README.md), Node ≥ 22, no install):
+- `node tests/run.mjs [filtre]` — logic tests in `tests/logic/*.test.mjs` (pure `*-logic.js`, punishments, recap…), no network. Run them after any change to game rules or content.
+- `node tests/browser/run.mjs [filtre] [--deezer]` — full multi-phone games in headless Chrome against a fake in-memory Firestore (`tests/browser/fake-firebase.js`, served instead of `/firebase.js` by `tests/browser/serve.mjs`); pages live in `tests/browser/pages/t-*.html` and end with a `FIN` line. `--deezer` adds the Blind test pages that use the real Deezer API.
+- `node tests/deezer/sante-blind-test.mjs [n]` — checks every Blind test theme on the real Deezer (answers per theme, playable previews).
 
 ## Architecture
 

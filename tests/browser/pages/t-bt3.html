@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
+<pre id="log" style="color:#0f0;font:11px monospace"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const NL = String.fromCharCode(10);
+const log = m => { document.getElementById("log").textContent += m + NL; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const players = [{ name: "Alex", host: true }, { name: "Sam" }];
+window.__fakeStore = { docs: { "rooms/TEST": { roomCode: "TEST", gameStarted: true, gameDuration: "infinite", activeGame: { id: "blind-test", startedAt: 999 }, players, activity: [] } }, listeners: [] };
+const S = () => window.__fakeStore.docs["rooms/TEST"].blindtest;
+const key = () => { const s = S(); const r = s.rounds[s.index]; return r ? `${s.session}:${s.index}:${r.trackId}` : ""; };
+async function open(name, i, url) {
+  const data = { roomCode: "TEST", currentPlayer: name, isHost: i === 0, players };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data)); sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  localStorage.setItem("partyhubHowTo:blindtest", "hide");
+  const f = document.createElement("iframe"); f.style.cssText = "width:400px;height:700px;border:0"; f.setAttribute("allow", "autoplay"); f.src = url; document.body.appendChild(f);
+  await new Promise(r => { f.onload = r; }); await wait(400); f.contentWindow.confirm = () => true; return f;
+}
+const btn = (d, text) => [...d.querySelectorAll("button")].find(b => b.textContent.includes(text) && !b.disabled);
+try {
+  const alex = await open("Alex", 0, "/games/blind-test/index.html?room=TEST");
+  await open("Sam", 1, "/games/blind-test/index.html?room=TEST");
+  const tv = await open("", 2, "/games/blind-test/index.html?room=TEST&tv=1&spectator=1&embed=1");
+  const A = alex.contentDocument;
+  if (q.get("t") === "mix") {
+    const t0 = performance.now();
+    btn(A, "Lancer le blind test").click();
+    for (let k = 0; k < 200 && S().phase === "intro"; k++) await wait(100);
+    const themes = {};
+    S().rounds.forEach(r => { themes[r.theme] = (themes[r.theme] || 0) + 1; });
+    log(`Grand mix (50 extraits) prêt en ${Math.round(performance.now() - t0)} ms : ${S().rounds.length} manches, ${Object.keys(themes).length}/12 thèmes → ${JSON.stringify(themes)}`);
+    log("FIN"); throw "stop";
+  }
+  // TV qui s'éteint en pleine partie
+  [...A.querySelectorAll(".bt-counts button")].find(b => b.textContent === "10").click(); await wait(300);
+  btn(A, "Disney").click(); await wait(300);
+  btn(A, "Lancer le blind test").click();
+  for (let k = 0; k < 100 && S().phase === "intro"; k++) await wait(100);
+  for (let k = 0; k < 50 && S().playing !== key(); k++) await wait(100);
+  log(`manche 1 : musique ${S().playing === key() ? "OK" : "absente"} (sur la TV)`);
+  tv.remove();
+  log("TV éteinte en pleine partie.");
+  for (const n of [2, 3]) {
+    btn(A, "Révéler")?.click();
+    for (let k = 0; k < 50 && S().phase !== "reveal"; k++) await wait(100);
+    const prev = S().index;
+    btn(A, "Extrait suivant").click();
+    for (let k = 0; k < 50 && S().index === prev; k++) await wait(50);
+    const t0 = performance.now();
+    for (let k = 0; k < 80 && S().playing !== key(); k++) await wait(100);
+    log(`manche ${n} : musique ${S().playing === key() ? "OK après " + Math.round(performance.now() - t0) + " ms" : "absente"} · hôte : ${A.getElementById("btHost").innerText.includes("sort de ton téléphone") ? "joue ✅" : "ne joue pas"} · propositions : ${alex.contentDocument.querySelectorAll("button.bt-choice").length}`);
+  }
+  log("FIN");
+} catch (e) { if (e !== "stop") log("ÉCHEC : " + (e.message || e)); }
+</script></body></html>

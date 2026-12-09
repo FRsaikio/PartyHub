@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script type="module">
+const NL = String.fromCharCode(10);
+const log = m => { document.getElementById("log").textContent += m + NL; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const players = [{ name: "Alex", host: true, profileId: "idAlex", lastSeen: Date.now() }, { name: "Sam", lastSeen: Date.now() }];
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: false, roomStatus: "lobby", selectedGameId: "most-likely", selectedGame: "Qui est le plus susceptible ?",
+  gameDuration: "short", drinkLevel: "normal", alcoholMode: true, players, activity: []
+} }, listeners: [] };
+const S = () => window.__fakeStore.docs["rooms/TEST"];
+localStorage.setItem("partyhubProfileId", "idAlex");
+localStorage.setItem("partyhubReturnLobby", "true");
+localStorage.setItem("partyhubGameData", JSON.stringify({ roomCode: "TEST", currentPlayer: "Alex", isHost: true, players }));
+const f = document.createElement("iframe");
+f.style.cssText = "width:1000px;height:1300px;border:0";
+document.body.appendChild(f);
+const loaded = () => new Promise(r => { f.onload = () => { f.contentWindow.confirm = () => true; r(); }; });
+const waitPath = async part => { for (let i = 0; i < 100; i++) { try { if (f.contentWindow.location.pathname.includes(part) && f.contentDocument.readyState === "complete") { f.contentWindow.confirm = () => true; await wait(900); return; } } catch {} await wait(100); } throw new Error("page jamais atteinte : " + part); };
+const btn = (d, text) => [...d.querySelectorAll("button")].find(b => b.textContent.includes(text) && !b.disabled);
+try {
+  f.src = "/index.html"; await loaded(); await wait(1500);
+  let d = f.contentDocument;
+  const rot = d.getElementById("autoRotation"); rot.checked = true; rot.dispatchEvent(new Event("change")); await wait(400);
+  d.querySelector('[data-game="pyramide"]').click(); await wait(300);
+  d.querySelector('[data-game="most-likely"]').click(); await wait(300);
+  log("playlist room : " + JSON.stringify(S().playlist) + " · numéros : " + [...d.querySelectorAll(".game-card[data-order]")].map(c => c.dataset.game + "#" + c.dataset.order).join(","));
+  log("aperçu : " + d.getElementById("rotationText").textContent);
+  d.getElementById("startGameBtn").click(); await wait(500);
+  log("lancé : " + S().activeGame?.id + " · next " + S().playlist.next);
+  await waitPath("pyramide");
+  d = f.contentDocument;
+  log("page : " + f.contentWindow.location.pathname);
+  btn(d, "Distribuer").click(); await wait(400);
+  btn(d, "Lancer la pyramide").click(); await wait(300);
+  btn(d, "Terminer la partie").click(); await wait(1500);
+  const banner = d.getElementById("phPlaylistNext");
+  log("bandeau fin : " + (banner ? banner.innerText.split(NL).join(" / ") : "absent"));
+  banner.querySelector("button").click();
+  await waitPath("index.html"); await wait(600);
+  d = f.contentDocument;
+  log("retour : " + f.contentWindow.location.pathname + " · compte à rebours : " + (d.getElementById("playlistCountdown")?.innerText.split(NL).join(" / ") || "absent"));
+  await wait(6000);
+  log("après 5 s : jeu " + S().activeGame?.id + " · gameStarted " + S().gameStarted + " · next " + S().playlist.next + " · launchAt " + S().playlist.launchAt);
+  log("journal : " + (S().soiree?.games || []).map(g => g.label).join(", "));
+  log("FIN");
+} catch (e) { log("ÉCHEC : " + (e.message || e) + " " + (e.stack || "")); }
+</script></body></html>

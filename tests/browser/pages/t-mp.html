@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const turns = Number(q.get("turns") || 12);
+const log = m => { document.getElementById("log").textContent += m + String.fromCharCode(10); console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa"];
+const players = [...names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙"][i] })), { name: "Bot", fake: true }];
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", gameDuration: "short", activeGame: { id: "monopolit", label: "Monopoly", startedAt: 999 }, players, activity: []
+} }, listeners: [] };
+const F = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, currentProfileId: "id" + name, isHost: i === 0, players, drinkLevel: "normal", alcoholMode: true };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  const f = document.createElement("iframe");
+  f.style.cssText = `width:${q.get("w") && i === 0 ? q.get("w") : 390}px;height:1700px;border:0;background:#08061a`;
+  document.body.appendChild(f);
+  f.src = "/games/monopolit/index.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.confirm = () => true;
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  await wait(500);
+  F[name] = f.contentDocument;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].monopoly;
+const btn = (d, text) => [...d.querySelectorAll("button")].find(b => b.textContent.includes(text) && !b.disabled);
+const brief = () => { const s = S(); return s.players.map(p => `${p.name} case${p.pos} ${p.coins}🪙 ${p.sips}🍺`).join(" · ") + " | lieux " + JSON.stringify(s.owners); };
+try {
+  for (const [i, n] of names.entries()) await open(n, i);
+  if (q.get("tv")) { const tv = document.createElement("iframe"); tv.style.cssText = "width:1280px;height:720px;border:0"; tv.src = "/games/monopolit/index.html?room=TEST&tv=1&spectator=1&embed=1"; document.body.prepend(tv); }
+  await wait(300);
+  btn(F.Alex, "Lancer la partie").click(); await wait(400);
+  for (let k = 0; k < turns && S().phase === "play"; k++) {
+    const who = S().players[S().current].name;
+    const d = F[who];
+    btn(d, "Lancer les dés").click(); await wait(400);
+    await wait(170 * 13);
+    const s = S();
+    log(`${who} : ${s.dice.join("+")} → ${s.last.name} — ${s.last.text}`);
+    const pend = s.pending;
+    if (pend?.type === "buy") { (btn(d, "Acheter") || btn(d, "Passer")).click(); await wait(300); }
+    else if (pend?.type === "challenge") { btn(d, "Défi réussi").click(); await wait(300); }
+    else if (pend?.type === "casino") { (btn(d, "Jouer 2") || btn(d, "Non merci")).click(); await wait(300); }
+    else if (pend?.type === "duel") {
+      d.querySelector(".mp-pick").click(); await wait(300);
+      const opp = S().pending.opponent;
+      btn(F[opp], `🏆 ${opp}`).click(); await wait(300);
+      log(`   duel contre ${opp} : ${S().last.text}`);
+    } else if (pend?.type === "distribute") {
+      for (let g = 0; g < pend.sips; g++) { d.querySelectorAll(".mp-dist")[0].querySelectorAll("button")[1].click(); await wait(40); }
+      btn(d, "Valider").click(); await wait(300);
+    } else if (pend?.type === "swap") { d.querySelector(".mp-pick").click(); await wait(300); }
+    else if (pend?.type === "freeUpgrade") { btn(d, "Gratuit")?.click(); await wait(300); }
+    if (k === 6) { const up = [...d.querySelectorAll(".mp-place button")].find(b => !b.disabled); if (up) { up.click(); await wait(300); log(`   rénovation : ${JSON.stringify(S().levels)}`); } }
+    (btn(d, "Fin du tour") || btn(d, "relancer")).click(); await wait(400);
+  }
+  log("état : " + brief());
+  log("tableau chez Sam : " + F.Sam.getElementById("mpPlayers").innerText.split(String.fromCharCode(10)).filter(Boolean).join(" / "));
+  if (q.get("stop") === "mid") { log("FIN"); throw "stop"; }
+  btn(F.Alex, "Terminer la partie").click(); await wait(500);
+  log("fin : " + F["Léa"].getElementById("mpPanel").innerText.split(String.fromCharCode(10)).filter(Boolean).join(" / "));
+  log("FIN");
+} catch (e) { if (e !== "stop") log("ÉCHEC : " + (e.message || e)); }
+</script></body></html>

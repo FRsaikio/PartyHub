@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<script type="module">
+import { watchHost } from "/game-common.js";
+const name = new URLSearchParams(location.search).get("name");
+const players = window.top.__fakeStore.docs["rooms/TEST"].players;
+let isHost = players.find(p => p.name === name)?.host === true;
+window.top.__hostLog(`${name} démarre (hôte=${isHost})`);
+watchHost("TEST", { currentPlayer: name, players, isHost }, v => { isHost = v; window.top.__hostLog(`${name} → hôte=${v}`); });
+</script></body></html>

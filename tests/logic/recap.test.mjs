@@ -1,0 +1,27 @@
+// Lancé par tests/run.mjs (ou seul : node tests/logic/<fichier>). Aucun accès réseau ni Firebase.
+const ROOT = new URL("../../", import.meta.url).href;
+const G = await import(ROOT + "game-summary.js");
+let fails = 0;
+const check = (l, g, w) => { const ok = JSON.stringify(g) === JSON.stringify(w); if (!ok) fails++; console.log(`${ok ? "✅" : "❌"} ${l} : ${JSON.stringify(g)}${ok ? "" : ` (attendu ${JSON.stringify(w)})`}`); };
+const P = ["Alex", "Sam", "Léa"].map(name => ({ name }));
+const bt = G.summarize("blindtest", { session: 1, players: P, scores: { Alex: 1900, Sam: 990, Léa: 0 }, correct: { Alex: 2, Sam: 1, Léa: 0 }, fastest: { Alex: 1, Sam: 1 } });
+check("Blind test : gagnant + titres", [bt.winners, bt.highlights.map(h => `${h.title}:${h.name}`)], [["Alex"], ["Meilleur score:Alex", "Doigt le plus rapide:Alex & Sam", "Oreille absolue:Alex"]]);
+const pyr = G.summarize("pyramid", { session: 2, players: P, drinks: { Alex: 3, Sam: 11 }, bluffs: { Alex: 1 }, sniffs: {}, given: {}, recallResult: [{ name: "Alex", good: 4 }] });
+check("Pyramide : gagnant = celui qui a le moins bu (Léa 0)", [pyr.winners, pyr.drinks], [["Léa"], { Alex: 3, Sam: 11 }]);
+const tr = G.summarize("traitor", { session: 3, players: [{ name: "Alex", role: "traitor" }, { name: "Sam", role: "innocent" }, { name: "Léa", role: "innocent" }], result: { winner: "innocents" } });
+check("Traître : le camp gagnant gagne", [tr.winners, tr.highlights[0].title, tr.highlights[0].bad], [["Sam", "Léa"], "Le traître", true]);
+const mono = G.summarize("monopoly", { session: 4, players: P.map((p, i) => ({ ...p, sips: [2, 8, 1][i] })), result: { ranking: [{ name: "Sam", wealth: 40 }] } });
+check("Monopoly : magnat + gorgées", [mono.winners, mono.drinks.Sam], [["Sam"], 8]);
+const kg = G.summarize("kings", { session: 5, players: P, stats: { Alex: { kings: 2, targeted: 0 }, Sam: { kings: 1, targeted: 3 } }, cup: ["Alex", "Sam", "Alex", "Léa"] });
+check("Chaos Kings : pas de gagnant, buveur de la coupe", [kg.winners, kg.highlights.map(h => h.name)], [[], ["Alex", "Sam", "Léa"]]);
+check("jeu inconnu → null", G.summarize("casino", {}), null);
+const k1 = G.gameKey("blindtest", { session: 1 }, bt), k2 = G.gameKey("blindtest", { session: 1 }, { ...bt, winners: ["Sam"] });
+check("Rejouer : clé différente si le résultat change", k1 !== k2, true);
+const games = [bt, pyr, tr, mono, kg].map((g, i) => ({ ...g, at: 1000 + i * 600000 }));
+const r = G.buildRecap({ games });
+check("Récap : 5 parties en 40 min", [r.count, r.minutes], [5, 40]);
+check("Récap : classement par victoires", r.ranking.map(p => `${p.name}:${p.wins}`), ["Sam:2", "Léa:2", "Alex:1"]);
+check("Récap : plus gros buveur (Sam 11+8)", r.awards.find(a => a.title === "Plus gros buveur"), { icon: "🍺", title: "Plus gros buveur", name: "Sam", value: "19 gorgées comptées" });
+check("Récap : timeline dans l'ordre", r.timeline.map(t => t.label), ["Blind test", "La Pyramide", "Mission Traître", "Monopoly", "Chaos Kings"]);
+check("Récap vide", G.buildRecap(null).count, 0);
+console.log(fails ? `\n❌ ${fails} échec(s)` : "\n✅ Toutes les vérifications passent");

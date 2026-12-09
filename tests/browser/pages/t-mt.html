@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script>
+const q = new URLSearchParams(location.search);
+const stop = q.get("stop") || "end";
+const log = m => { document.getElementById("log").textContent += m + "\n"; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa", "Max", "Zoé"];
+const players = names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙", "🐯", "🦄"][i] }));
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", activeGame: { id: "traitor", label: "Mission Traître", startedAt: 222 }, players, activity: []
+} }, listeners: [] };
+const F = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, currentProfileId: "id" + name, isHost: i === 0, players, drinkLevel: "normal", alcoholMode: true };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  const f = document.createElement("iframe");
+  f.style.cssText = "width:390px;height:1400px;border:0;background:#08061a";
+  document.body.appendChild(f);
+  f.src = "/games/mission-traitre/mission-traitre.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.confirm = () => true;
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  f.contentWindow.addEventListener("unhandledrejection", e => log(`PROMESSE (${name}) : ${e.reason?.message || e.reason}`));
+  await wait(500);
+  F[name] = f.contentDocument;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].traitor;
+const btn = (d, text, root = "body") => [...d.querySelectorAll(`${root} button`)].find(b => b.textContent.includes(text) && !b.disabled);
+async function pickAll(chooser) {
+  for (const n of names) {
+    const p = S().players.find(x => x.name === n);
+    if (p.out) continue;
+    const d = F[n];
+    const opts = [...d.querySelectorAll(".mt-pick")];
+    if (!opts.length) continue;
+    const want = chooser(p);
+    (opts.find(o => o.dataset.name === want) || opts[0]).click(); await wait(80);
+    btn(d, "Confirmer", ".mt-confirm").click(); await wait(250);
+  }
+}
+const brief = () => { const s = S(); return `${s.phase} manche ${s.round} missions ${s.missionsDone}/${s.goal} | ` + s.players.map(p => `${p.name}${p.role === "traitor" ? "😈" : ""}${p.out ? "💀" : ""}`).join(" "); };
+
+(async () => {
+  for (const [i, n] of names.entries()) await open(n, i);
+  if (q.get("tv")) {
+    const tv = document.createElement("iframe");
+    tv.style.cssText = "width:1280px;height:720px;border:0";
+    tv.src = "/games/mission-traitre/mission-traitre.html?room=TEST&tv=1&spectator=1&embed=1";
+    document.body.prepend(tv);
+  }
+  await wait(400);
+  log("rôles : " + brief());
+  const traitor = S().players.find(p => p.role === "traitor").name;
+  const innocent = names.find(n => n !== traitor && n !== "Alex");
+  log("TV (stage) : " + (document.querySelector("iframe")?.contentDocument?.querySelector(".mt-card h3")?.textContent || "-"));
+  btn(F.Alex, "Commencer la 1re journée").click(); await wait(400);
+  btn(F[traitor], "Voir mon rôle").click(); await wait(200);
+  btn(F[innocent], "Voir mon rôle").click(); await wait(200);
+  log(`rôle de ${traitor} : ` + F[traitor].getElementById("mtRole").innerText.replace(/\n+/g, " / ").slice(0, 220));
+  log(`rôle de ${innocent} : ` + F[innocent].getElementById("mtRole").innerText.replace(/\n+/g, " / "));
+  if (stop === "role") return log("FIN");
+  btn(F[traitor], "Mission réussie").click(); await wait(400);
+  log("après mission : " + brief() + " | journal : " + S().log[0]);
+  btn(F.Alex, "Lancer la table ronde").click(); await wait(400);
+  await pickAll(p => p.name === innocent ? names.find(n => n !== innocent) : innocent);
+  log("table ronde : " + S().banish.items.map(i => i.voter + "→" + i.target).join(", ") + ` ⇒ banni ${S().banish.name} (${S().banish.role})`);
+  await wait(1200 + S().banish.items.length * 2000 + 3000);
+  if (stop === "banish") return log("FIN");
+  btn(F.Alex, "La nuit tombe").click(); await wait(400);
+  log("nuit, invite traître : " + F[traitor].querySelector(".mt-night h3")?.textContent + " | invite innocent : " + F[names.find(n => n !== traitor && !S().players.find(p => p.name === n).out)].querySelector(".mt-night h3")?.textContent);
+  if (stop === "night") return log("FIN");
+  await pickAll(p => p.role === "traitor" ? S().players.find(x => !x.out && x.role === "innocent" && x.name !== "Alex").name : traitor);
+  log("matin : victime " + S().morning.victim + " · soupçons " + S().morning.suspicions.map(x => x.name + ":" + x.count).join(", "));
+  if (stop === "morning") return log("FIN");
+  btn(F.Alex, "Nouvelle journée").click(); await wait(400);
+  btn(F.Alex, "Lancer la table ronde").click(); await wait(400);
+  await pickAll(p => p.role === "traitor" ? names.find(n => n !== traitor && !S().players.find(x => x.name === n).out) : traitor);
+  log("2e table ronde ⇒ banni " + S().banish.name + " (" + S().banish.role + ")");
+  await wait(1200 + S().banish.items.length * 2000 + 3000);
+  btn(F.Alex, "La nuit tombe").click(); await wait(600);
+  log("fin : " + brief() + " | " + S().result.winner + " · " + S().result.reason);
+  log("écran Sam : " + F.Sam.querySelector(".mt-end")?.innerText.replace(/\n+/g, " / "));
+  log("FIN");
+})().catch(e => log("ÉCHEC : " + e.message));
+</script></body></html>

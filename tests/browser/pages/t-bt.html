@@ -1,0 +1,77 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const NL = String.fromCharCode(10);
+const log = m => { document.getElementById("log").textContent += m + NL; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa"];
+const players = [...names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙"][i] })), { name: "Bot", fake: true }];
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", gameDuration: "short", activeGame: { id: "blind-test", label: "Blind test", startedAt: 999 }, players, activity: []
+} }, listeners: [] };
+const F = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, currentProfileId: "id" + name, isHost: i === 0, players, drinkLevel: "normal", alcoholMode: true };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data)); localStorage.setItem("partyhubHowTo:blindtest", "hide");
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  const f = document.createElement("iframe");
+  f.style.cssText = `width:390px;height:1300px;border:0;background:#08061a`;
+  document.body.appendChild(f);
+  f.src = "/games/blind-test/index.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.confirm = () => true;
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  await wait(500);
+  F[name] = f.contentDocument;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].blindtest;
+const btn = (d, text) => [...d.querySelectorAll("button")].find(b => b.textContent.includes(text) && !b.disabled);
+const choicesReady = async () => { for (let i = 0; i < 100 && !F.Sam.querySelectorAll("button.bt-choice").length; i++) await wait(100); };
+const txt = el => el.innerText.split(NL).filter(Boolean).join(" / ");
+try {
+  for (const [i, n] of names.entries()) await open(n, i);
+  if (q.get("tv")) { const tv = document.createElement("iframe"); tv.id = "tv"; tv.style.cssText = "width:1280px;height:720px;border:0"; tv.src = "/games/blind-test/index.html?room=TEST&tv=1&spectator=1&embed=1"; document.body.prepend(tv); await wait(600); }
+  await wait(300);
+  log("intro Sam : " + txt(F.Sam.getElementById("btStage")));
+  log("thèmes chez Sam (doit être 0) : " + F.Sam.querySelectorAll(".bt-theme").length + " · chez Alex : " + F.Alex.querySelectorAll(".bt-theme").length);
+  btn(F.Alex, "Disney").click(); await wait(300);
+  btn(F.Alex, "Dessins animés").click(); await wait(300);
+  btn(F.Alex, "Rap français").click(); await wait(300);
+  btn(F.Alex, "Jeux vidéo").click(); await wait(300);
+  btn(F.Alex, "Variété française").click(); await wait(300);
+  [...F.Alex.querySelectorAll(".bt-counts button")].find(b => b.textContent === "40").click(); await wait(300);
+  log("intro Sam après réglages : " + txt(F.Sam.getElementById("btStage")));
+  log("thèmes : " + S().themes + " · " + S().maxRounds + " extraits" + " · blindTv=" + window.__fakeStore.docs["rooms/TEST"].blindTv);
+  btn(F.Alex, "Lancer le blind test").click();
+  for (let k = 0; k < 60 && S().phase === "intro"; k++) await wait(250);
+  log("phase " + S().phase + " · " + S().rounds.length + " manches · thèmes des 6 premières : " + S().rounds.slice(0, 10).map(r => r.theme + ":" + r.choices[r.answer]).join(" · "));
+  const r0 = S().rounds[0];
+  log("manche 1 : " + JSON.stringify({ title: r0.title, artist: r0.artist, choices: r0.choices, answer: r0.answer }));
+  // Manche 1 : tout le monde répond (Alex juste, Sam faux, Léa juste)
+  await choicesReady();
+  F.Alex.querySelectorAll("button.bt-choice")[r0.answer].click(); await wait(250);
+  log("Alex après réponse : " + txt(F.Alex.getElementById("btStage")));
+  await wait(600);
+  F.Sam.querySelectorAll("button.bt-choice")[(r0.answer + 1) % 4].click(); await wait(250);
+  F["Léa"].querySelectorAll("button.bt-choice")[r0.answer].click(); await wait(400);
+  log("phase " + S().phase + " · résultats " + JSON.stringify(S().reveal.results));
+  log("révélation Léa : " + txt(F["Léa"].getElementById("btStage")));
+  log("classement Sam : " + txt(F.Sam.getElementById("btBoard")));
+  btn(F.Alex, "Extrait suivant").click(); await wait(400);
+  // Manche 2 : seul Sam répond, l'hôte révèle
+  await choicesReady();
+  const r1 = S().rounds[1];
+  F.Sam.querySelectorAll("button.bt-choice")[r1.answer].click(); await wait(300);
+  log("hôte : " + txt(F.Alex.getElementById("btHost")));
+  btn(F.Alex, "Révéler").click(); await wait(400);
+  log("manche 2 : " + S().phase + " fastest=" + S().reveal.fastest);
+  if (q.get("tv")) log("TV : " + txt(document.getElementById("tv").contentDocument.getElementById("btStage")));
+  if (q.get("stop") === "reveal") { log("FIN"); throw "stop"; }
+  btn(F.Alex, "Terminer la partie").click(); await wait(500);
+  log("fin Léa : " + txt(F["Léa"].getElementById("btStage")));
+  btn(F.Alex, "Rejouer").click(); await wait(400);
+  log("rejouer : phase " + S().phase + " scores " + JSON.stringify(S().scores) + " thème " + S().theme);
+  log("FIN");
+} catch (e) { if (e !== "stop") log("ÉCHEC : " + (e.message || e) + " " + (e.stack || "")); }
+</script></body></html>

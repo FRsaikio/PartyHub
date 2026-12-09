@@ -1,0 +1,74 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start">
+<pre id="log" style="color:#0f0;font:11px monospace;margin:0;padding:4px;width:100%;white-space:pre-wrap"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const scenario = q.get("s") || "A";
+const NL = String.fromCharCode(10);
+const log = m => { document.getElementById("log").textContent += m + NL; console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const names = ["Alex", "Sam", "Léa"];
+const players = names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙"][i] }));
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", gameDuration: "short", activeGame: { id: "blind-test", label: "Blind test", startedAt: 999 }, players, activity: []
+} }, listeners: [] };
+const F = {}, W = {};
+async function open(name, i) {
+  const data = { roomCode: "TEST", currentPlayer: name, isHost: i === 0, players };
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  localStorage.setItem("partyhubHowTo:blindtest", "hide");
+  const f = document.createElement("iframe");
+  f.style.cssText = "width:390px;height:900px;border:0";
+  document.body.appendChild(f);
+  f.src = "/games/blind-test/index.html?room=TEST";
+  await new Promise(r => { f.onload = r; });
+  f.contentWindow.confirm = () => true;
+  f.contentWindow.addEventListener("error", e => log(`ERREUR JS (${name}) : ${e.message}`));
+  await wait(400);
+  F[name] = f.contentDocument; W[name] = f.contentWindow;
+}
+const S = () => window.__fakeStore.docs["rooms/TEST"].blindtest;
+const btn = (d, text) => [...d.querySelectorAll("button")].find(b => b.textContent.includes(text) && !b.disabled);
+const mp3s = w => w.performance.getEntriesByType("resource").filter(e => /cdnt-preview/.test(e.name)).length;
+const key = () => { const s = S(); const r = s.rounds[s.index]; return r ? `${s.session}:${s.index}:${r.trackId}` : ""; };
+try {
+  for (const [i, n] of names.entries()) await open(n, i);
+  let tv = null;
+  if (scenario !== "B") {
+    tv = document.createElement("iframe");
+    tv.style.cssText = "width:1000px;height:600px;border:0";
+    tv.setAttribute("allow", "autoplay");
+    tv.src = "/games/blind-test/index.html?room=TEST&tv=1&spectator=1&embed=1";
+    document.body.prepend(tv);
+    await new Promise(r => { tv.onload = r; }); await wait(800);
+    W.TV = tv.contentWindow;
+  }
+  btn(F.Alex, "Hits du moment").click(); await wait(300);
+  btn(F.Alex, "Lancer le blind test").click();
+  for (let k = 0; k < 80 && S().phase === "intro"; k++) await wait(250);
+  log(`[${scenario}] partie lancée : ${S().rounds.length} manches + ${S().spares.length} réserves`);
+  for (let r = 0; r < 3; r++) {
+    const k = key();
+    if (scenario === "D" && r === 1) { for (let i = 0; i < 60 && S().spares.length === 3; i++) await wait(100); log("   après panne : manche 2 = " + S().rounds[S().index].title + " (" + S().rounds[S().index].trackId + ") · réserves " + S().spares.length + " · journal : " + (window.__fakeStore.docs["rooms/TEST"].blindtest.log[0] || "")); }
+    const t0 = performance.now();
+    // Scénario C : à partir de la manche 2, le son de la TV est bloqué par le navigateur.
+    if (scenario === "C" && r === 1) W.TV.HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException("bloqué", "NotAllowedError")); };
+    // Scénario D : à la manche 2, l'extrait est illisible sur la TV.
+    const early = F.Sam.querySelectorAll("button.bt-choice").length;
+    let playingAt = null;
+    for (let i = 0; i < 120 && !(S().playing && S().playing === key()); i++) { await wait(100); }
+    if (S().playing === key()) playingAt = Math.round(performance.now() - t0);
+    for (let i = 0; i < 30 && !F.Sam.querySelectorAll("button.bt-choice").length; i++) await wait(100);
+    const choicesAt = Math.round(performance.now() - t0);
+    log(`manche ${r + 1} : ${k === key() ? "" : "REMPLACÉE → "}propositions avant la musique : ${early} · signal musique ${playingAt ?? "aucun"} ms · propositions à ${choicesAt} ms · bloqué=${S().blocked === key()} · MP3 TV ${W.TV ? mp3s(W.TV) : "-"} / hôte ${mp3s(W.Alex)} / Sam ${mp3s(W.Sam)} · réserves ${S().spares.length}`);
+    const s = S(), round = s.rounds[s.index];
+    for (const n of names) { F[n].querySelectorAll("button.bt-choice")[round.answer]?.click(); await wait(250); }
+    await wait(400);
+    log(`   révélation : ${S().phase} · ${S().reveal?.results.map(x => `${x.name} ${x.pts}`).join(", ")}`);
+    if (scenario === "D" && r === 0) { const real = W.TV.HTMLMediaElement.prototype.play; let fails = 2; W.TV.HTMLMediaElement.prototype.play = function () { if (fails > 0 && !String(this.src).startsWith("data:")) { fails--; return Promise.reject(new DOMException("illisible", "NotSupportedError")); } return real.call(this); }; window.__dKey = null; }
+    if (r < 2) { const before = S().index; btn(F.Alex, "Extrait suivant").click(); if (scenario === "D" && r === 0) { await wait(60); const s2 = S(); log("   manche 2 prévue : " + s2.rounds[s2.index].title + " (" + s2.rounds[s2.index].trackId + ")"); } await wait(500); }
+  }
+  log("hôte : " + F.Alex.getElementById("btHost").innerText.split(NL).filter(Boolean).join(" / "));
+  log("FIN");
+} catch (e) { log("ÉCHEC : " + (e.message || e) + " " + (e.stack || "")); }
+</script></body></html>

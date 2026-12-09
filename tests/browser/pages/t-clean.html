@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><pre id="log"></pre>
+<script>
+const log = m => { document.getElementById("log").textContent += m + String.fromCharCode(10); console.log("TEST: " + m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const big = "x".repeat(2000);
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", gameStarted: true, roomStatus: "in-game", activeGame: { id: "bomb" },
+  players: [{ name: "Alex", host: true, profileId: "pAlex", lastSeen: Date.now() }, { name: "Sam" }], activity: [],
+  survivor: { big }, traitor: { big }, bomb: { big }, kings: { big }, roulette: { big }, mostLikely: { big }, never: { big }, truth: { big },
+  bombTimerState: { big }, chaosKingsState: { big }, rouletteState: { big }, mostLikelyState: { big },
+  casino: { wallets: { pAlex: { name: "Alex", chips: 1500 } }, blackjack: { t1: { seats: {} } }, poker: { t1: { seats: [] } }, bjTable: { big } },
+  monopolitState: { players: ["Alex"] }
+} }, listeners: [] };
+(async () => {
+  const before = JSON.stringify(window.__fakeStore.docs["rooms/TEST"]).length;
+  localStorage.setItem("partyhubProfileId", "pAlex");
+  localStorage.setItem("partyhubReturnLobby", "true");
+  localStorage.setItem("partyhubGameData", JSON.stringify({ roomCode: "TEST", currentPlayer: "Alex", isHost: true, players: [] }));
+  const f = document.createElement("iframe");
+  document.body.appendChild(f);
+  await new Promise(r => { f.onload = r; f.src = "/index.html"; });
+  f.contentWindow.addEventListener("error", e => log("ERREUR JS : " + e.message));
+  await wait(2500);
+  const d = window.__fakeStore.docs["rooms/TEST"];
+  const after = JSON.stringify(d).length;
+  log("taille avant : " + before + " · après : " + after);
+  log("champs restants : " + Object.keys(d).sort().join(", "));
+  log("casino gardé : " + JSON.stringify(Object.keys(d.casino)) + " · jetons Alex " + d.casino.wallets.pAlex.chips);
+  log("lobby affiché : " + f.contentDocument.getElementById("lobby").classList.contains("active") + " · gameStarted " + d.gameStarted);
+  log("FIN");
+})();
+</script></body></html>

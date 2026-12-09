@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000;display:flex;gap:8px;align-items:flex-start">
+<script type="module">
+const players = [{ name: "Alex", host: true }, { name: "Sam" }, { name: "Léa" }];
+window.__fakeStore = { docs: { "rooms/TEST": { roomCode: "TEST", gameStarted: true, roomStatus: "in-game", gameDuration: "short", activeGame: { id: "survivor", startedAt: 999 }, players, activity: [] } }, listeners: [] };
+localStorage.removeItem("partyhubHowTo:survivor");
+localStorage.setItem("partyhubGameData", JSON.stringify({ roomCode: "TEST", currentPlayer: "Sam", isHost: false, players }));
+for (const [w, h, url] of [[390, 760, "/games/survivor/survivor.html?room=TEST"], [1280, 720, "/games/survivor/survivor.html?room=TEST&tv=1&spectator=1&embed=1"]]) {
+  const f = document.createElement("iframe"); f.style.cssText = `width:${w}px;height:${h}px;border:0`; f.src = url; document.body.appendChild(f);
+}
+</script></body></html>
