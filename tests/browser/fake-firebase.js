@@ -24,7 +24,12 @@ function setPath(obj, path, val) {
 }
 
 const snap = path => ({ exists: () => Boolean(store.docs[path]), data: () => clone(store.docs[path]) });
-const notify = path => store.listeners.filter(l => l.path === path).forEach(l => setTimeout(() => l.cb(snap(path)), 5));
+// Un téléphone (iframe) fermé ne reçoit plus rien : sinon son écouteur, appelé depuis la page qui écrit,
+// planterait (localStorage nul dans une iframe retirée) et l'erreur serait attribuée à cette page.
+const notify = path => {
+  store.listeners = store.listeners.filter(l => !l.win.closed);
+  store.listeners.filter(l => l.path === path).forEach(l => setTimeout(() => { if (!l.win.closed) l.cb(snap(path)); }, 5));
+};
 
 export async function getDoc(ref) { return snap(ref.path); }
 export async function setDoc(ref, data) { store.docs[ref.path] = clone(data); notify(ref.path); }
@@ -36,7 +41,7 @@ export async function updateDoc(ref, patch) {
 }
 export async function deleteDoc(ref) { delete store.docs[ref.path]; notify(ref.path); }
 export function onSnapshot(ref, cb) {
-  const l = { path: ref.path, cb };
+  const l = { path: ref.path, cb, win: window };
   store.listeners.push(l);
   setTimeout(() => cb(snap(ref.path)), 5);
   return () => { store.listeners = store.listeners.filter(x => x !== l); };

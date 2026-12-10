@@ -222,12 +222,15 @@
     const btn = document.createElement("button");
     btn.id = "partyhubFxMiniToggle";
     btn.type = "button";
-    btn.textContent = state.sound ? "🔊 FX" : "🔇 FX";
-    btn.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99990;border:1px solid rgba(255,255,255,.16);background:rgba(15,15,28,.72);color:#fff;border-radius:999px;padding:9px 12px;font:900 12px system-ui;backdrop-filter:blur(12px);cursor:pointer;box-shadow:0 12px 32px rgba(0,0,0,.3)";
+    // Pastille ronde comme le bouton ❓ des règles (en bas à gauche) ; masquée dans le lobby,
+    // qui a déjà son bouton « Sons » (règle #partyhubFxMiniToggle dans neon-club.css)
+    btn.textContent = state.sound ? "🔊" : "🔇";
+    btn.title = btn.ariaLabel = "Effets sonores";
+    btn.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:900;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.16);background:rgba(8,6,26,.9);color:#fff;border-radius:50%;font:18px system-ui;backdrop-filter:blur(12px);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4)";
     btn.addEventListener("click", (evt)=>{
       state.sound = !state.sound;
       localStorage.setItem(SOUND_KEY, String(state.sound));
-      btn.textContent = state.sound ? "🔊 FX" : "🔇 FX";
+      btn.textContent = state.sound ? "🔊" : "🔇";
       toast(state.sound ? "Sons PartyHub activés" : "Sons PartyHub coupés");
       if(state.sound) sounds.win(evt);
     });
@@ -240,7 +243,6 @@
     bind();
     scanAndAnimate();
     addFxToggle();
-    setTimeout(()=>toast("V33 FX prêt · clique pour activer le son"),500);
   }
 
   window.PartyHubFX = { sounds, confetti, tone, noise, enableSound(){ state.sound = true; localStorage.setItem(SOUND_KEY,"true"); initAudio(); }, disableSound(){ state.sound = false; localStorage.setItem(SOUND_KEY,"false"); } };

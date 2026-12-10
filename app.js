@@ -1617,6 +1617,9 @@ if (soundToggleBtn) {
   soundToggleBtn.addEventListener("click", () => {
     v22SoundEnabled = !v22SoundEnabled;
     localStorage.setItem("partyhubSoundEnabled", String(v22SoundEnabled));
+    // Un seul bouton de son dans le lobby : il coupe aussi les effets de partyhub-fx.js
+    // (dont la bulle « FX » flottante est masquée ici)
+    if (window.PartyHubFX) window.PartyHubFX[v22SoundEnabled ? "enableSound" : "disableSound"]();
     v22UpdateSoundButton();
     v22Sound("click");
   });

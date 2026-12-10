@@ -34,6 +34,11 @@ Pour regarder une page à la main :
 node tests/browser/serve.mjs     # puis ouvrir http://localhost:8766/__t-ml.html
 ```
 
+Pour le design, `__t-apercu.html` affiche un écran seul avec une room de 4 joueurs (fausse base) :
+`?vue=lobby` (hôte), `?vue=lobby-invite`, `?vue=accueil` ou le chemin d'un jeu
+(`?vue=games/most-likely/most-likely.html`, `&tv=1` pour sa vue TV) ; `&w=390` le met à la
+largeur d'un téléphone. Ce n'est pas un test (pas de ligne `FIN`).
+
 ## 3. Santé du Blind test sur le vrai Deezer
 
 ```bash

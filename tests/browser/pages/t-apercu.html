@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Aperçu PartyHub</title></head>
+<body style="margin:0;background:#000">
+<!-- Aperçu plein écran pour le travail de design (fausse base, rien n'est écrit en ligne).
+     ?vue=accueil | lobby | lobby-invite | <chemin d'un jeu, ex. games/most-likely/most-likely.html>
+     &tv=1 pour la vue TV d'un jeu. Ouvrir via node tests/browser/serve.mjs puis /__t-apercu.html?vue=lobby -->
+<script type="module">
+const q = new URLSearchParams(location.search);
+const vue = q.get("vue") || "lobby";
+const names = ["Alex", "Sam", "Léa", "Max"];
+const players = names.map((n, i) => ({ name: n, host: i === 0, avatar: ["🦊", "🐼", "🐙", "🐯"][i], profileId: "id" + n, lastSeen: Date.now() }));
+const inGame = !["accueil", "lobby", "lobby-invite"].includes(vue);
+window.__fakeStore = { docs: { "rooms/TEST": {
+  roomCode: "TEST", hostName: "Alex", gameStarted: inGame, roomStatus: inGame ? "in-game" : "lobby",
+  selectedGameId: "blind-test", selectedGame: "Blind test", selectedPartyMode: "Party", alcoholMode: true, drinkLevel: "normal", gameDuration: "medium",
+  activeGame: inGame ? { id: "apercu", label: "Aperçu", startedAt: 999 } : null, players,
+  activity: ["🎮 Mini-jeu sélectionné : Blind test", "👋 Max a rejoint la room", "🔥 Mode soirée activé : Party"]
+} }, listeners: [] };
+const me = vue === "lobby-invite" ? "Sam" : "Alex";
+const data = { roomCode: "TEST", currentPlayer: me, currentProfileId: "id" + me, isHost: me === "Alex", players, drinkLevel: "normal", alcoholMode: true, selectedPartyMode: "Party" };
+try {
+  localStorage.setItem("partyhubProfileId", "id" + me);
+  localStorage.setItem("partyhubGameData", JSON.stringify(data));
+  sessionStorage.setItem("partyhubGameData", JSON.stringify(data));
+  if (vue === "accueil") localStorage.removeItem("partyhubReturnLobby"); else localStorage.setItem("partyhubReturnLobby", "true");
+  if (q.get("regles") !== "1") Object.keys(localStorage).filter(k => k.startsWith("partyhubHowTo")).forEach(k => localStorage.removeItem(k));
+  ["blindtest", "mostLikely", "never", "truth", "survivor", "traitor", "bomb", "roulette", "kings", "monopoly"].forEach(id => { if (q.get("regles") !== "1") localStorage.setItem(`partyhubHowTo:${id}`, "hide"); });
+} catch { /* stockage indisponible */ }
+const f = document.createElement("iframe");
+// &w=390 : largeur de téléphone (Chrome headless ne descend pas sous ~500 px de fenêtre)
+f.style.cssText = `display:block;width:${q.get("w") ? q.get("w") + "px" : "100vw"};height:100vh;border:0`;
+f.src = vue === "accueil" || vue.startsWith("lobby") ? "/index.html" : `/${vue}?room=TEST${q.get("tv") ? "&tv=1&spectator=1&embed=1" : ""}`;
+document.body.appendChild(f);
+</script>
+</body></html>

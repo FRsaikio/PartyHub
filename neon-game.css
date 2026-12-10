@@ -450,3 +450,67 @@
   from { width: 100%; }
   to { width: 0; }
 }
+
+/* =========================================================
+   TÉLÉPHONE : en-tête fin. Une ligne « Retour · Room · manche »,
+   le titre en dessous, l'accroche masquée. Les jeux gardent leur
+   markup commun : bouton, <div> (badge + h2 + accroche), pastille.
+   ========================================================= */
+@media (max-width: 719px) {
+  body .game-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "back room round"
+      "title title title";
+    align-items: center;
+    gap: 6px 8px;
+    text-align: left;
+  }
+
+  body .game-header > div {
+    display: contents;
+  }
+
+  body .game-header > .btn {
+    grid-area: back;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  body .game-header > div > .badge {
+    grid-area: room;
+    justify-self: start;
+    padding: 4px 10px;
+    font-size: 10px;
+  }
+
+  body .game-header h2 {
+    grid-area: title;
+    font-size: 26px;
+    line-height: 1.1;
+  }
+
+  body .game-header > div > .muted {
+    display: none;
+  }
+
+  /* Pastille de manche (dernier enfant direct de l'en-tête) */
+  body .game-header > span:last-child {
+    grid-area: round;
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+
+  /* Autres blocs (jetons du casino…) : pleine largeur sous le titre */
+  body .game-header > div > :not(.badge):not(h2):not(.muted) {
+    grid-column: 1 / -1;
+  }
+
+  /* Place sous les pastilles flottantes ❓ et 🔊 en bas de l'écran */
+  .app {
+    padding-bottom: 76px;
+  }
+}
